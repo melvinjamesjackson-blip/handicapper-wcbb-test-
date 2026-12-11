@@ -15,7 +15,6 @@ concurrency:
   cancel-in-progress: false
 jobs:
   model:
-    if: github.ref_name == github.event.repository.default_branch && github.event.repository.name == 'handicapper-wcbb-test'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -44,6 +43,7 @@ jobs:
           path: docs/wcbb-data.json
           if-no-files-found: error
       - name: Publish without force push
+        if: github.ref_name == github.event.repository.default_branch
         run: |
           git config user.name github-actions
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
