@@ -1,1 +1,58 @@
-
+name: WCBB Daily Model
+on:
+  workflow_dispatch:
+    inputs:
+      backtest:
+        description: Run chronological comparison validation
+        type: boolean
+        default: true
+  schedule:
+    - cron: '15 11,15,23 * * *'
+permissions:
+  contents: write
+concurrency:
+  group: wcbb-single-publisher
+  cancel-in-progress: false
+jobs:
+  model:
+    if: github.ref_name == github.event.repository.default_branch && github.event.repository.name == 'handicapper-wcbb-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/cache@v4
+        with:
+          path: cache/wcbb
+          key: wcbb-v1-${{ github.run_id }}
+          restore-keys: |
+            wcbb-v1-
+      - name: Generate current and historical comparisons
+        env:
+          BACKTEST: ${{ inputs.backtest }}
+        run: |
+          if [ "$BACKTEST" = true ] || [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            python scripts/wcbb_model.py --backtest
+          else
+            python scripts/wcbb_model.py
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wcbb-model-data
+          path: docs/wcbb-data.json
+          if-no-files-found: error
+      - name: Publish without force push
+        run: |
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add docs/wcbb-data.json
+          git diff --cached --quiet && exit 0
+          git commit -m 'Publish WCBB daily projections'
+          for attempt in 1 2 3; do
+            git pull --rebase origin "$GITHUB_REF_NAME" || { git rebase --abort || true; exit 1; }
+            git push origin "HEAD:$GITHUB_REF_NAME" && exit 0
+            sleep 5
+          done
+          exit 1
